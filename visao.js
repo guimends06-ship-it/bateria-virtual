@@ -90,7 +90,8 @@ export function acharBaqueta(img, pegada, direcao, mao, modelo = null, anterior 
     const r = raio(melhor.ang + (a * Math.PI) / 180, buraco * 1.5);
     if (r && r.nota > melhor.nota) melhor = r;
   }
-  if (!melhor || melhor.fim - melhor.saida < mao * 1.0 || melhor.acertos < (melhor.fim - melhor.saida) * 0.55) return null;
+  // baqueta apontada para a câmera aparece curta: aceita a partir de 0,35 mão
+  if (!melhor || melhor.fim - melhor.saida < mao * 0.35 || melhor.acertos < (melhor.fim - melhor.saida) * 0.55) return null;
   return {
     ponta: { x: pegada.x + melhor.dx * melhor.fim, y: pegada.y + melhor.dy * melhor.fim },
     comprimento: melhor.fim, angulo: melhor.ang,

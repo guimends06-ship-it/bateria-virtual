@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PECAS, paraTela, baqueta, pecaEm, criarDetector } from '../deteccao.js';
+import { PECAS, paraTela, baqueta, pecaEm, criarDetector, areaDoVideo, naArea, daArea } from '../deteccao.js';
 
 // Simula a ponta descendo a `v` alturas/s por `n` quadros e depois parando.
 function golpe(det, id, v, t0 = 0, n = 6, fps = 30) {
@@ -45,7 +45,7 @@ test('mão some por um tempo: recomeça sem batida falsa', () => {
   assert.equal(det.atualizar('x', 0.9, 1), null); // salto após perder a mão
 });
 
-const W = 844, H = 390;
+const W = 694, H = 390; // área 16:9 da câmera no iPhone deitado
 test('pecaEm acha a peça certa e ignora o vazio', () => {
   for (const p of PECAS) assert.equal(pecaEm(p.x * W, p.y * H, W, H).id, p.id);
   assert.equal(pecaEm(0.5 * W, 0.02 * H, W, H), null);
@@ -64,6 +64,16 @@ test('peça maior pega batidas mais longe do centro', () => {
   const fora = { x: caixa.x * W + caixa.r * H * 1.3, y: caixa.y * H };
   assert.equal(pecaEm(fora.x, fora.y, W, H, [caixa]), null);
   assert.equal(pecaEm(fora.x, fora.y, W, H, [{ ...caixa, r: caixa.r * 1.5 }]).id, 'caixa');
+});
+
+test('área do vídeo mostra o quadro inteiro e naArea/daArea se desfazem', () => {
+  const a = areaDoVideo(1280, 720, 844, 390);
+  assert.ok(Math.abs(a.h - 390) < 1e-9 && a.w < 844 && a.x > 0);
+  const p = { x: 0.2, y: 0.95 }; // bem embaixo: antes era cortado
+  const t = naArea(p, a);
+  assert.ok(t.y <= 390 && t.y >= 0);
+  const v = daArea(t, a);
+  assert.ok(Math.abs(v.x - p.x) < 1e-9 && Math.abs(v.y - p.y) < 1e-9);
 });
 
 test('paraTela espelha e respeita o corte do vídeo', () => {

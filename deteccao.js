@@ -22,6 +22,18 @@ export function paraTela(p, vw, vh, W, H, espelhar = true) {
   return { x: espelhar ? W - x : x, y };
 }
 
+// Área da tela onde aparece o quadro INTEIRO da câmera (object-fit: contain): nada é cortado.
+export function areaDoVideo(vw, vh, W, H) {
+  const s = Math.min(W / vw, H / vh), w = vw * s, h = vh * s;
+  return { x: (W - w) / 2, y: (H - h) / 2, w, h };
+}
+// Ponto 0..1 da câmera → pixel da tela dentro da área (espelhado); e o inverso.
+export const naArea = (p, a, espelhar = true) => ({ x: a.x + (espelhar ? 1 - p.x : p.x) * a.w, y: a.y + p.y * a.h });
+export const daArea = (t, a, espelhar = true) => {
+  const x = (t.x - a.x) / a.w;
+  return { x: espelhar ? 1 - x : x, y: (t.y - a.y) / a.h };
+};
+
 // Inverso de paraTela: ponto da tela → ponto 0..1 do quadro da câmera.
 export function daTela(p, vw, vh, W, H, espelhar = true) {
   const s = Math.max(W / vw, H / vh);

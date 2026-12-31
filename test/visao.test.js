@@ -83,6 +83,14 @@ test('baqueta da cor da pele, com mão e braço da mesma cor: acha a baqueta, n�
   assert.ok(Math.hypot(achada.ponta.x - ponta.x, achada.ponta.y - ponta.y) < 6, JSON.stringify(achada.ponta));
 });
 
+test('baqueta apontada para a câmera (bem curta na imagem) ainda é achada', () => {
+  const c = cena({ ang: -75, comprimento: 22 });
+  const pontos = Array.from({ length: 21 }, (_, i) => ({ x: c.pegada.x + Math.cos(i) * 8, y: c.pegada.y + 22 + Math.sin(i) * 14 }));
+  const r = acharBaqueta(c, c.pegada, { x: 0, y: -1 }, 40, null, null, contornoDaMao(pontos));
+  assert.ok(r, 'não achou a baqueta curta');
+  assert.ok(Math.hypot(r.ponta.x - c.ponta.x, r.ponta.y - c.ponta.y) < 6);
+});
+
 test('daTela desfaz paraTela', () => {
   const p = { x: 0.31, y: 0.77 };
   const t = paraTela(p, 640, 480, 844, 390);

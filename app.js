@@ -1,5 +1,5 @@
 import { FilesetResolver, HandLandmarker } from './vendor/mediapipe/vision_bundle.mjs';
-import { PECAS, paraTela, daTela, baqueta, pecaEm, criarDetector } from './deteccao.js';
+import { PECAS, areaDoVideo, naArea, daArea, baqueta, pecaEm, criarDetector } from './deteccao.js';
 import { modeloDeCor, acharBaqueta, contornoDaMao } from './visao.js';
 import { criarSons, criarMetronomo } from './sons.js';
 import { desenharPeca } from './pecas.js';
@@ -7,9 +7,10 @@ import { desenharPeca } from './pecas.js';
 const $ = (id) => document.getElementById(id);
 const video = $('camera'), tela = $('tela'), g = tela.getContext('2d');
 const sons = criarSons(), metronomo = criarMetronomo(sons), detector = criarDetector();
-const CHAVE = 'bv.montagem.v1', CHAVE_COR = 'bv.cor.v1';
+const CHAVE = 'bv.montagem.v2', CHAVE_COR = 'bv.cor.v1';
 const cam = document.createElement('canvas'), gc = cam.getContext('2d', { willReadFrequently: true });
 const angulos = new Map(); // mão → ângulo da baqueta no quadro anterior
+const memoria = new Map(); // mão → última baqueta vista, relativa à mão (para seguir quando some)
 let modeloCor = null;
 try { modeloCor = JSON.parse(localStorage.getItem(CHAVE_COR) || 'null'); } catch { /* sem calibração */ }
 if (modeloCor && !Array.isArray(modeloCor)) modeloCor = [modeloCor]; // calibração antiga (uma baqueta)
@@ -19,7 +20,10 @@ let ia = null, comprimento = 2.5, batidas = 0, ultimoQuadro = -1, varetas = [], 
 let pecas = PECAS.map((p) => ({ ...p })), modo = 'tocar', selecionada = null, arrasto = null, tocando = false;
 
 const aviso = (texto) => { $('estado').textContent = texto; };
-const W = () => innerWidth, H = () => innerHeight, lado = () => Math.min(innerWidth, innerHeight);
+const W = () => innerWidth, H = () => innerHeight;
+// As peças ficam dentro da área onde aparece o quadro inteiro da câmera.
+const A = () => areaDoVideo(video.videoWidth || 1280, video.videoHeight || 720, W(), H());
+const lado = () => { const a = A(); return Math.min(a.w, a.h); };
 
 // ---- Montagem salva no aparelho ----
 function carregarMontagem() {
@@ -51,7 +55,7 @@ async function carregarIA() {
   const opcoes = (delegate) => ({
     baseOptions: { modelAssetPath: './modelo/hand_landmarker.task', delegate },
     runningMode: 'VIDEO', numHands: 2,
-    minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5,
+    minHandDetectionConfidence: 0.35, minHandPresenceConfidence: 0.35, minTrackingConfidence: 0.35, // tolera mão de lado e cruzada
   });
   try { return await HandLandmarker.createFromOptions(arquivos, opcoes('GPU')); }
   catch { return HandLandmarker.createFromOptions(arquivos, opcoes('CPU')); }
@@ -67,7 +71,7 @@ function bater(peca, forca) {
 function lerCamera() {
   const vw = video.videoWidth, vh = video.videoHeight;
   if (!vw) return null;
-  const w = 320, h = Math.round((320 * vh) / vw);
+  const w = 400, h = Math.round((400 * vh) / vw);
   if (cam.width !== w || cam.height !== h) { cam.width = w; cam.height = h; }
   gc.drawImage(video, 0, 0, w, h);
   return { data: gc.getImageData(0, 0, w, h).data, w, h };
@@ -75,8 +79,7 @@ function lerCamera() {
 
 // Baqueta de uma mão: vista na imagem (pelo formato; a calibração só ajuda) ou estimada pela mão.
 function baquetaDa(pontos, id, img) {
-  const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
-  const tela = (p) => paraTela(p, vw, vh, W(), H());
+  const area = A(), tela = (p) => naArea(p, area);
   const estimada = baqueta(pontos.map(tela), comprimento);
   if (!img) return { ...estimada, vista: false };
   const px = (i) => ({ x: pontos[i].x * img.w, y: pontos[i].y * img.h });
@@ -85,11 +88,23 @@ function baquetaDa(pontos, id, img) {
   const mao = Math.hypot(med.x - pulso.x, med.y - pulso.y);
   const contorno = contornoDaMao(pontos.map((p) => ({ x: p.x * img.w, y: p.y * img.h })));
   const achada = acharBaqueta(img, pegada, { x: ind.x - pulso.x, y: ind.y - pulso.y }, mao, modeloCor, angulos.get(id), contorno);
-  if (!achada) { angulos.delete(id); return { ...estimada, vista: false }; }
-  angulos.set(id, achada.angulo);
+  const base = Math.atan2(ind.y - pulso.y, ind.x - pulso.x);
+  let ponta;
+  if (achada) {
+    angulos.set(id, achada.angulo);
+    memoria.set(id, { ang: achada.angulo - base, comp: achada.comprimento / mao, t: performance.now() });
+    ponta = achada.ponta;
+  } else {
+    // sumiu por um instante (de frente para a câmera, borrada, cruzada): segue de onde estava
+    angulos.delete(id);
+    const m = memoria.get(id);
+    if (!m || performance.now() - m.t > 600) return { ...estimada, vista: false };
+    const ang = base + m.ang;
+    ponta = { x: pegada.x + Math.cos(ang) * m.comp * mao, y: pegada.y + Math.sin(ang) * m.comp * mao };
+  }
   return {
     pegada: tela({ x: pegada.x / img.w, y: pegada.y / img.h }),
-    ponta: tela({ x: achada.ponta.x / img.w, y: achada.ponta.y / img.h }),
+    ponta: tela({ x: ponta.x / img.w, y: ponta.y / img.h }),
     vista: true,
   };
 }
@@ -99,8 +114,9 @@ function processar(maos, rotulos, agora, img = null) {
   varetas = maos.map((pontos, i) => {
     const id = rotulos[i] || String(i);
     const v = baquetaDa(pontos, id, img);
-    const batida = modo === 'tocar' && detector.atualizar(id, v.ponta.y / H(), agora / 1000);
-    const peca = batida && pecaEm(v.ponta.x, v.ponta.y, W(), H(), pecas);
+    const a = A();
+    const batida = modo === 'tocar' && detector.atualizar(id, (v.ponta.y - a.y) / a.h, agora / 1000);
+    const peca = batida && pecaEm(v.ponta.x - a.x, v.ponta.y - a.y, a.w, a.h, pecas);
     if (peca) bater(peca, batida.forca);
     return v;
   });
@@ -128,9 +144,10 @@ function ajustarTela() {
 function desenhar() {
   const agora = performance.now(), escala = devicePixelRatio || 1;
   g.clearRect(0, 0, W(), H());
+  const a = A();
   for (const p of pecas) {
     const b = batidaDe.get(p.id);
-    desenharPeca(g, p, p.x * W(), p.y * H(), p.r * lado(), escala, b ? agora - b.t : 1e6, b ? b.forca : 0, modo === 'montar' && selecionada === p);
+    desenharPeca(g, p, a.x + p.x * a.w, a.y + p.y * a.h, p.r * lado(), escala, b ? agora - b.t : 1e6, b ? b.forca : 0, modo === 'montar' && selecionada === p);
   }
   if (modo === 'tocar') for (const v of varetas) {
     g.lineCap = 'round';
@@ -161,14 +178,15 @@ function alternarMontar(ligar) {
 }
 tela.addEventListener('pointerdown', (e) => {
   if (modo === 'tocar') { if (tocando) bater(pecas.find((p) => p.id === 'bumbo'), 1); return; }
-  const p = pecaEm(e.clientX, e.clientY, W(), H(), pecas);
+  const a = A(), p = pecaEm(e.clientX - a.x, e.clientY - a.y, a.w, a.h, pecas);
   selecionar(p);
-  if (p) { arrasto = { dx: p.x * W() - e.clientX, dy: p.y * H() - e.clientY }; tela.setPointerCapture(e.pointerId); }
+  if (p) { arrasto = { dx: a.x + p.x * a.w - e.clientX, dy: a.y + p.y * a.h - e.clientY }; tela.setPointerCapture(e.pointerId); }
 });
 tela.addEventListener('pointermove', (e) => {
   if (!arrasto || !selecionada) return;
-  selecionada.x = Math.min(1, Math.max(0, (e.clientX + arrasto.dx) / W()));
-  selecionada.y = Math.min(1, Math.max(0, (e.clientY + arrasto.dy) / H()));
+  const a = A();
+  selecionada.x = Math.min(1, Math.max(0, (e.clientX + arrasto.dx - a.x) / a.w));
+  selecionada.y = Math.min(1, Math.max(0, (e.clientY + arrasto.dy - a.y) / a.h));
 });
 tela.addEventListener('pointerup', () => { if (arrasto) { arrasto = null; salvarMontagem(); } });
 $('raio').addEventListener('input', (e) => { if (selecionada) { selecionada.r = Number(e.target.value) / 100; salvarMontagem(); } });
@@ -197,7 +215,7 @@ $('cancelar-cal').addEventListener('click', () => calibrando(false));
 $('capturar').addEventListener('click', () => {
   const img = lerCamera();
   if (!img) return;
-  const c = daTela({ x: W() / 2, y: H() / 2 }, video.videoWidth, video.videoHeight, W(), H());
+  const c = daArea({ x: W() / 2, y: H() / 2 }, A());
   const cx = Math.round(c.x * img.w), cy = Math.round(c.y * img.h), amostra = [];
   for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) {
     if (x * x + y * y > 16) continue;
@@ -219,7 +237,7 @@ async function comecar() {
   try {
     video.srcObject = await navigator.mediaDevices.getUserMedia({
       audio: false,
-      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60 } },
+      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } }, // 16:9: mais largo, nada cortado
     });
     await video.play();
   } catch {
@@ -273,4 +291,4 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 
 // Gancho de teste automatizado (não afeta o uso normal).
-window.__bateria = { processar, lerCamera, get modeloCor() { return modeloCor; }, pecas, sons, get batidas() { return batidas; }, get ia() { return !!ia; } };
+window.__bateria = { processar, area: A, lerCamera, get modeloCor() { return modeloCor; }, pecas, sons, get batidas() { return batidas; }, get ia() { return !!ia; } };
