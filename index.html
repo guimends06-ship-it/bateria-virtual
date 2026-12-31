@@ -4,38 +4,57 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#05070c">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bateria">
+<meta name="theme-color" content="#06080f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone-180.png">
 <title>Bateria Virtual</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <video id="camera" playsinline muted autoplay></video>
+<div class="palco"></div>
 <canvas id="tela"></canvas>
 
 <header>
-  <span class="deite">Deite o iPhone para ver melhor. </span><span id="estado">Toque em Começar.</span>
-  <span class="batidas">Batidas: <b id="contador">0</b></span>
+  <span class="marca">Bateria<b>Virtual</b></span>
+  <span class="deite">Deite o iPhone para ver melhor.</span>
+  <span id="estado">Toque em Começar.</span>
+  <span class="dados"><span id="ia"></span><span>Batidas <b id="contador">0</b></span></span>
 </header>
 
 <footer>
+  <button id="montar" class="secundario">Montar bateria</button>
   <label>Sensibilidade <input id="sensibilidade" type="range" min="2" max="22" value="13"></label>
   <label>Baqueta <input id="tamanho" type="range" min="0" max="45" value="25"></label>
   <span class="metro">
     <button id="metronomo">Metrônomo</button>
-    <button id="menos" aria-label="Diminuir BPM">−</button><b id="bpm">90</b><button id="mais" aria-label="Aumentar BPM">+</button>
+    <button id="menos" class="secundario" aria-label="Diminuir BPM">−</button><b id="bpm">90</b><button id="mais" class="secundario" aria-label="Aumentar BPM">+</button>
   </span>
 </footer>
 
+<section id="montagem" hidden>
+  <strong id="nome-peca">Toque numa peça</strong>
+  <span class="dica">Arraste para mudar de lugar</span>
+  <label>Tamanho <input id="raio" type="range" min="6" max="35" value="15"></label>
+  <button id="restaurar" class="secundario">Restaurar padrão</button>
+  <button id="pronto">Pronto</button>
+</section>
+
 <section id="inicio">
-  <h1>Bateria Virtual</h1>
-  <ol>
-    <li>Deite o iPhone de lado e apoie de frente para você, a uns 1,5 m.</li>
-    <li>Segure as baquetas (ou lápis) com as mãos à vista da câmera.</li>
-    <li>Desça a ponta rápido sobre uma peça: ela toca. Mais força, mais volume.</li>
-    <li>Bumbo: toque na tela ou use um pedal/teclado Bluetooth.</li>
-  </ol>
-  <button id="comecar">Começar</button>
-  <p class="nota">A câmera e a IA rodam só no seu iPhone. Nada é enviado.</p>
+  <div class="cartao">
+    <h1>Bateria<b>Virtual</b></h1>
+    <ol>
+      <li>Deite o iPhone e apoie de frente para você, a uns 1,5 m.</li>
+      <li>Segure as baquetas (ou lápis) com as mãos à vista da câmera.</li>
+      <li>Desça a ponta rápido sobre uma peça: ela toca. Mais força, mais volume.</li>
+      <li>Em <b>Montar bateria</b>, arraste as peças e mude o tamanho de cada uma.</li>
+      <li>Bumbo: toque na tela ou use um pedal/teclado Bluetooth.</li>
+    </ol>
+    <button id="comecar">Começar</button>
+    <p class="nota">Para virar app: Compartilhar › Adicionar à Tela de Início. A câmera e a IA rodam só no seu iPhone.</p>
+  </div>
 </section>
 
 <script type="module" src="app.js"></script>

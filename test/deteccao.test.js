@@ -45,16 +45,25 @@ test('mão some por um tempo: recomeça sem batida falsa', () => {
   assert.equal(det.atualizar('x', 0.9, 1), null); // salto após perder a mão
 });
 
+const W = 844, H = 390;
 test('pecaEm acha a peça certa e ignora o vazio', () => {
-  for (const p of PECAS) assert.equal(pecaEm(p.x, p.y).id, p.id);
-  assert.equal(pecaEm(0.5, 0.05), null);
+  for (const p of PECAS) assert.equal(pecaEm(p.x * W, p.y * H, W, H).id, p.id);
+  assert.equal(pecaEm(0.5 * W, 0.02 * H, W, H), null);
 });
 
-test('peças não se sobrepõem no centro umas das outras', () => {
+test('no iPhone deitado as peças padrão não se encostam', () => {
   for (const a of PECAS) for (const b of PECAS) {
     if (a === b) continue;
-    assert.ok(((a.x - b.x) / b.rx) ** 2 + ((a.y - b.y) / b.ry) ** 2 > 1, `${a.id} dentro de ${b.id}`);
+    const d = Math.hypot((a.x - b.x) * W, (a.y - b.y) * H);
+    assert.ok(d > (a.r + b.r) * H, `${a.id} encosta em ${b.id}`);
   }
+});
+
+test('peça maior pega batidas mais longe do centro', () => {
+  const caixa = PECAS.find((p) => p.id === 'caixa');
+  const fora = { x: caixa.x * W + caixa.r * H * 1.3, y: caixa.y * H };
+  assert.equal(pecaEm(fora.x, fora.y, W, H, [caixa]), null);
+  assert.equal(pecaEm(fora.x, fora.y, W, H, [{ ...caixa, r: caixa.r * 1.5 }]).id, 'caixa');
 });
 
 test('paraTela espelha e respeita o corte do vídeo', () => {

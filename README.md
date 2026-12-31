@@ -4,12 +4,15 @@ Treine bateria sem bateria: a câmera do celular vê suas mãos com as baquetas 
 
 - **Como funciona:** a IA de mãos do Google MediaPipe (roda no próprio aparelho, nada é enviado) acha as mãos; o app estima a baqueta a partir da mão e toca o som quando a ponta desce rápido e freia sobre uma peça. Mais força, mais volume.
 - **Peças:** prato, chimbal, caixa, tom 1, tom 2, surdo, condução e bumbo. O bumbo também sai por toque na tela ou por um pedal/teclado Bluetooth (espaço, Enter ou setas).
+- **Montar bateria:** arraste cada peça e escolha o tamanho dela; fica salvo no aparelho.
 - **Ajustes:** sensibilidade da batida, tamanho da baqueta (0 = a própria mão) e metrônomo.
+- **App na tela de início:** Compartilhar › Adicionar à Tela de Início. Abre sem internet e se atualiza sozinho (service worker em `sw.js`; a cada versão publicada, mude `VERSAO` nele).
+- **Atraso:** o som sai no primeiro quadro em que a ponta freia; os sons ficam gravados em buffers prontos; o desenho roda separado da IA. O cabeçalho mostra quanto a IA leva por quadro.
 - **Uso:** iPhone deitado, apoiado de frente, a ~1,5 m. Precisa de HTTPS (por exemplo, GitHub Pages).
 
 ## Arquivos
 
-`index.html`, `app.js` (câmera, IA, desenho), `deteccao.js` (lógica testada), `sons.js` (sons sintetizados), `vendor/mediapipe/` e `modelo/` (MediaPipe Tasks Vision 1.5.0 e modelo `hand_landmarker`, Apache-2.0, ver `vendor/mediapipe/LICENSE`).
+`index.html`, `app.js` (câmera, IA, desenho), `deteccao.js` (lógica testada), `sons.js` (sons sintetizados), `pecas.js` (desenho das peças), `sw.js` e `manifest.webmanifest` (app instalável), `vendor/mediapipe/` e `modelo/` (MediaPipe Tasks Vision 1.5.0 e modelo `hand_landmarker`, Apache-2.0, ver `vendor/mediapipe/LICENSE`).
 
 ## Testes
 
