@@ -1,8 +1,8 @@
 import { FilesetResolver, HandLandmarker } from './vendor/mediapipe/vision_bundle.mjs';
-import { PECAS, areaDoVideo, naArea, daArea, baqueta, pecaEm, criarDetector } from './deteccao.js';
+import { PECAS, areaDoVideo, naArea, daArea, baqueta, pecaEm, criarDetector, criarFiltro, desvioDoTempo } from './deteccao.js';
 import { modeloDeCor, acharBaqueta, contornoDaMao } from './visao.js';
 import { criarSons, criarMetronomo } from './sons.js';
-import { desenharPeca } from './pecas.js';
+import { desenharPeca, desenharBaqueta } from './pecas.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('camera'), tela = $('tela'), g = tela.getContext('2d');
@@ -10,6 +10,9 @@ const sons = criarSons(), metronomo = criarMetronomo(sons), detector = criarDete
 const CHAVE = 'bv.montagem.v2', CHAVE_COR = 'bv.cor.v1';
 const cam = document.createElement('canvas'), gc = cam.getContext('2d', { willReadFrequently: true });
 const angulos = new Map(); // mão → ângulo da baqueta no quadro anterior
+const suave = new Map(); // mão → filtros da ponta e da pegada (desenho sem tremor)
+const rastros = new Map(); // mão → últimas posições da ponta
+const desvios = []; // batidas com metrônomo: desvio em ms
 const memoria = new Map(); // mão → última baqueta vista, relativa à mão (para seguir quando some)
 let modeloCor = null;
 try { modeloCor = JSON.parse(localStorage.getItem(CHAVE_COR) || 'null'); } catch { /* sem calibração */ }
@@ -63,6 +66,13 @@ async function carregarIA() {
 
 function bater(peca, forca) {
   sons.tocar(peca.id, forca); // o som sai primeiro; o desenho vem no próximo quadro
+  if (metronomo.ligado) {
+    const d = desvioDoTempo(sons.contexto.currentTime, metronomo.inicio, metronomo.bpm);
+    desvios.push(d); if (desvios.length > 24) desvios.shift();
+    const bons = desvios.filter((x) => Math.abs(x) <= 35).length;
+    $('tempo').textContent = `${d > 0 ? '+' : ''}${d} ms · precisão ${Math.round((100 * bons) / desvios.length)}%`;
+    $('tempo').className = Math.abs(d) <= 35 ? 'bom' : d < 0 ? 'cedo' : 'tarde';
+  }
   batidaDe.set(peca.id, { t: performance.now(), forca });
   $('contador').textContent = ++batidas;
 }
@@ -118,7 +128,13 @@ function processar(maos, rotulos, agora, img = null) {
     const batida = modo === 'tocar' && detector.atualizar(id, (v.ponta.y - a.y) / a.h, agora / 1000);
     const peca = batida && pecaEm(v.ponta.x - a.x, v.ponta.y - a.y, a.w, a.h, pecas);
     if (peca) bater(peca, batida.forca);
-    return v;
+    // desenho: posição filtrada (sem tremor) e rastro curto
+    let f = suave.get(id);
+    if (!f) suave.set(id, (f = [criarFiltro(), criarFiltro(), criarFiltro(), criarFiltro()]));
+    const s = agora / 1000;
+    const d = { ...v, pegada: { x: f[0](v.pegada.x, s), y: f[1](v.pegada.y, s) }, ponta: { x: f[2](v.ponta.x, s), y: f[3](v.ponta.y, s) } };
+    const r = rastros.get(id) || []; r.push(d.ponta); if (r.length > 7) r.shift(); rastros.set(id, r); d.rastro = r;
+    return d;
   });
   if (maos.length) $('vista').textContent = varetas.every((v) => v.vista) ? 'Baquetas vistas' : 'Procurando a baqueta';
 }
@@ -149,15 +165,12 @@ function desenhar() {
     const b = batidaDe.get(p.id);
     desenharPeca(g, p, a.x + p.x * a.w, a.y + p.y * a.h, p.r * lado(), escala, b ? agora - b.t : 1e6, b ? b.forca : 0, modo === 'montar' && selecionada === p);
   }
-  if (modo === 'tocar') for (const v of varetas) {
-    g.lineCap = 'round';
-    g.lineWidth = 9; g.strokeStyle = 'rgba(0,0,0,.35)';
-    g.beginPath(); g.moveTo(v.pegada.x + 3, v.pegada.y + 4); g.lineTo(v.ponta.x + 3, v.ponta.y + 4); g.stroke();
-    const madeira = g.createLinearGradient(v.pegada.x, v.pegada.y, v.ponta.x, v.ponta.y);
-    madeira.addColorStop(0, '#8a5a2b'); madeira.addColorStop(1, '#e8c28a');
-    g.lineWidth = 8; g.strokeStyle = madeira;
-    g.beginPath(); g.moveTo(v.pegada.x, v.pegada.y); g.lineTo(v.ponta.x, v.ponta.y); g.stroke();
-    g.beginPath(); g.arc(v.ponta.x, v.ponta.y, 7, 0, Math.PI * 2); g.fillStyle = v.vista ? '#7fffd4' : '#f5c542'; g.fill();
+  if (modo === 'tocar') for (const v of varetas) desenharBaqueta(g, v, v.rastro || []);
+  // luz do tempo do metrônomo
+  if (metronomo.ligado && sons.contexto) {
+    const fase = (sons.contexto.currentTime - metronomo.inicio) / (60 / metronomo.bpm);
+    const tempo = ((Math.floor(fase) % 4) + 4) % 4, brilho = Math.max(0, 1 - (fase - Math.floor(fase)) * 3);
+    document.querySelectorAll('#batidas-luz i').forEach((el, i) => { el.style.opacity = i === tempo ? 0.35 + 0.65 * brilho : 0.18; });
   }
   if (tempoIA) $('ia').textContent = `IA ${Math.round(tempoIA)} ms`;
   requestAnimationFrame(desenhar);
@@ -257,7 +270,9 @@ $('sensibilidade').addEventListener('input', () => { aplicarAjustes(); salvarMon
 $('tamanho').addEventListener('input', () => { aplicarAjustes(); salvarMontagem(); });
 $('metronomo').addEventListener('click', (e) => {
   if (!sons.contexto) return;
-  e.target.textContent = metronomo.alternar() ? 'Parar' : 'Metrônomo';
+  const ligado = metronomo.alternar();
+  e.target.textContent = ligado ? 'Parar' : 'Metrônomo';
+  $('batidas-luz').hidden = !ligado; $('tempo').textContent = ligado ? 'Toque junto com o clique' : ''; desvios.length = 0;
 });
 $('menos').addEventListener('click', () => { metronomo.bpm -= 5; $('bpm').textContent = metronomo.bpm; });
 $('mais').addEventListener('click', () => { metronomo.bpm += 5; $('bpm').textContent = metronomo.bpm; });
@@ -291,4 +306,4 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 
 // Gancho de teste automatizado (não afeta o uso normal).
-window.__bateria = { processar, area: A, lerCamera, get modeloCor() { return modeloCor; }, pecas, sons, get batidas() { return batidas; }, get ia() { return !!ia; } };
+window.__bateria = { processar, area: A, get varetas() { return varetas; }, lerCamera, get modeloCor() { return modeloCor; }, pecas, sons, get batidas() { return batidas; }, get ia() { return !!ia; } };

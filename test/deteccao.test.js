@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PECAS, paraTela, baqueta, pecaEm, criarDetector, areaDoVideo, naArea, daArea } from '../deteccao.js';
+import { PECAS, paraTela, baqueta, pecaEm, criarDetector, areaDoVideo, naArea, daArea, criarFiltro, desvioDoTempo } from '../deteccao.js';
 
 // Simula a ponta descendo a `v` alturas/s por `n` quadros e depois parando.
 function golpe(det, id, v, t0 = 0, n = 6, fps = 30) {
@@ -99,4 +99,22 @@ test('a batida sai já no primeiro quadro em que a ponta para (pouco atraso)', (
   det.atualizar('r', y, t);
   for (let i = 0; i < 5; i++) { t += 1 / 30; y += 4 / 30; assert.equal(det.atualizar('r', y, t), null); }
   assert.ok(det.atualizar('r', y, t + 1 / 30));
+});
+
+test('filtro: baqueta parada não treme e movimento rápido acompanha', () => {
+  const f = criarFiltro();
+  let t = 0, ult = 0, var_ = 0;
+  for (let i = 0; i < 60; i++) { t += 1 / 60; const v = f(100 + (i % 2 ? 3 : -3), t); if (i > 10) var_ = Math.max(var_, Math.abs(v - 100)); ult = v; }
+  assert.ok(var_ < 2, `tremeu ${var_}`);
+  let y = 100;
+  for (let i = 0; i < 10; i++) { t += 1 / 60; y += 30; ult = f(y, t); }
+  assert.ok(y - ult < 40, `atrasou ${y - ult}`);
+});
+
+test('desvio do tempo: adiantado negativo, atrasado positivo, em colcheias', () => {
+  // 120 bpm: colcheia = 250 ms
+  assert.equal(desvioDoTempo(1.0, 0, 120), 0);
+  assert.equal(desvioDoTempo(1.02, 0, 120), 20);
+  assert.equal(desvioDoTempo(0.98, 0, 120), -20);
+  assert.equal(desvioDoTempo(0.27, 0, 120), 20); // perto da colcheia 0,25 s
 });

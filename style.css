@@ -42,3 +42,9 @@ body.montando footer { display: none; }
 #calibracao p { font-size: 13px; opacity: .85; }
 body.calibrando footer { display: none; }
 footer input[type=range] { width: 90px; }
+#batidas-luz { display: flex; gap: 6px; }
+#batidas-luz[hidden] { display: none; }
+#batidas-luz i { width: 10px; height: 10px; border-radius: 50%; background: #7fffd4; box-shadow: 0 0 10px #7fffd4; opacity: .18; }
+#batidas-luz i:first-child { background: #f5c542; box-shadow: 0 0 10px #f5c542; }
+#tempo { font-size: 13px; font-variant-numeric: tabular-nums; min-width: 0; }
+#tempo.bom { color: #7fffd4; } #tempo.cedo { color: #6fb6ff; } #tempo.tarde { color: #ff8a7a; }

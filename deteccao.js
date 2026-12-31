@@ -93,3 +93,26 @@ export function criarDetector(opcoes = {}) {
     },
   };
 }
+
+// Filtro One Euro: tira o tremor da baqueta parada sem atrasar o movimento rápido.
+// (Usado só no desenho; a batida usa o movimento cru, sem atraso nenhum.)
+export function criarFiltro({ minCorte = 1.2, beta = 0.02, corteD = 1 } = {}) {
+  const alfa = (corte, dt) => 1 / (1 + 1 / (2 * Math.PI * corte * dt));
+  let x = null, dx = 0, t0 = 0;
+  return (valor, t) => {
+    if (x === null || t - t0 > 0.3) { x = valor; dx = 0; t0 = t; return x; }
+    const dt = Math.max(1e-3, t - t0); t0 = t;
+    const d = (valor - x) / dt;
+    dx += alfa(corteD, dt) * (d - dx);
+    x += alfa(minCorte + beta * Math.abs(dx), dt) * (valor - x);
+    return x;
+  };
+}
+
+// Compara a batida com o metrônomo: desvio em ms para a colcheia mais próxima.
+// Negativo = adiantado, positivo = atrasado.
+export function desvioDoTempo(tBatida, tInicio, bpm, divisoes = 2) {
+  const passo = 60 / bpm / divisoes;
+  const fase = (tBatida - tInicio) / passo;
+  return Math.round((fase - Math.round(fase)) * passo * 1000);
+}
