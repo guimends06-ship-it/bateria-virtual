@@ -1,8 +1,10 @@
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; background: #06080f; color: #f2f4f8; font: 15px -apple-system, system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
-#camera { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); opacity: .45; filter: saturate(.6); }
+#camera { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); opacity: 0; filter: saturate(.6); transition: opacity .2s; }
+/* A câmera só aparece na calibração (para pôr a baqueta no círculo). Tocando, só as peças e as baquetas. */
+body.calibrando #camera { opacity: .6; }
 .palco { position: fixed; inset: 0; pointer-events: none;
-  background: radial-gradient(ellipse at 50% 120%, rgba(127,255,212,.10), transparent 60%), radial-gradient(ellipse at 50% -20%, rgba(255,190,90,.10), transparent 55%), linear-gradient(#06080fcc, #06080f66 40%, #06080fcc); }
+  background: radial-gradient(ellipse at 50% 45%, #14213d, transparent 70%), radial-gradient(ellipse at 50% 120%, rgba(127,255,212,.10), transparent 60%), radial-gradient(ellipse at 50% -20%, rgba(255,190,90,.10), transparent 55%), linear-gradient(#06080fcc, #06080f66 40%, #06080fcc); }
 #tela { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
 header, footer, #montagem { position: fixed; left: 0; right: 0; display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap;
   padding: 8px max(14px, env(safe-area-inset-right)) 8px max(14px, env(safe-area-inset-left)); pointer-events: none; }
