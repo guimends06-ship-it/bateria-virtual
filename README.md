@@ -2,7 +2,7 @@
 
 Treine bateria sem bateria: a câmera do celular vê suas mãos com as baquetas e toca a peça em que a ponta bate.
 
-- **Como funciona:** a IA de mãos do Google MediaPipe (roda no próprio aparelho, nada é enviado) acha as mãos; o app estima a baqueta a partir da mão e toca o som quando a ponta desce rápido e freia sobre uma peça. Mais força, mais volume.
+- **Como funciona:** a IA de mãos do Google MediaPipe (roda no próprio aparelho, nada é enviado) acha as mãos. A partir da pegada, o app procura a baqueta de verdade na imagem (`visao.js`: raios a partir da mão, vence a faixa mais longa da cor da baqueta, a ponta é onde ela acaba). A cor vem da calibração (botão "Calibrar baqueta"). Sem calibração, a baqueta é estimada pela mão (ponta amarela). Toca o som quando a ponta desce rápido e freia sobre uma peça. Mais força, mais volume.
 - **Peças:** prato, chimbal, caixa, tom 1, tom 2, surdo, condução e bumbo. O bumbo também sai por toque na tela ou por um pedal/teclado Bluetooth (espaço, Enter ou setas).
 - **Montar bateria:** arraste cada peça e escolha o tamanho dela; fica salvo no aparelho.
 - **Ajustes:** sensibilidade da batida, tamanho da baqueta (0 = a própria mão) e metrônomo.

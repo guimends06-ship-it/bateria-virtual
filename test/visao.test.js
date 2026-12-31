@@ -1,0 +1,54 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { modeloDeCor, combina, acharBaqueta } from '../visao.js';
+import { paraTela, daTela } from '../deteccao.js';
+
+const MADEIRA = [222, 184, 135];
+// Imagem 320x240 com fundo escuro ruidoso, uma "mão" de cor de pele e uma baqueta.
+function cena({ ang = -60, comprimento = 120, pegada = { x: 160, y: 180 }, fundo = [40, 50, 60] } = {}) {
+  const w = 320, h = 240, data = new Uint8ClampedArray(w * h * 4);
+  let semente = 7; const ruido = () => ((semente = (semente * 1103515245 + 12345) & 0x7fffffff) % 21) - 10;
+  for (let i = 0; i < w * h; i++) { data[i * 4] = fundo[0] + ruido(); data[i * 4 + 1] = fundo[1] + ruido(); data[i * 4 + 2] = fundo[2] + ruido(); data[i * 4 + 3] = 255; }
+  const pinta = (x, y, c) => { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= w || y >= h) return; const i = (y * w + x) * 4; data[i] = c[0] + ruido(); data[i + 1] = c[1] + ruido(); data[i + 2] = c[2] + ruido(); };
+  for (let y = -18; y <= 18; y++) for (let x = -18; x <= 18; x++) if (x * x + y * y < 324) pinta(pegada.x + x, pegada.y + 20 + y, [200, 140, 110]);
+  const r = (ang * Math.PI) / 180;
+  for (let d = 0; d <= comprimento; d++) for (let e = -2; e <= 2; e++)
+    pinta(pegada.x + Math.cos(r) * d - Math.sin(r) * e, pegada.y + Math.sin(r) * d + Math.cos(r) * e, MADEIRA);
+  return { data, w, h, ponta: { x: pegada.x + Math.cos(r) * comprimento, y: pegada.y + Math.sin(r) * comprimento }, pegada };
+}
+const modelo = modeloDeCor(Array.from({ length: 40 }, (_, i) => MADEIRA.map((c) => c + ((i * 7) % 11) - 5)));
+
+test('a cor da baqueta combina; o fundo e a pele não', () => {
+  assert.ok(combina(modelo, ...MADEIRA));
+  assert.ok(!combina(modelo, 40, 50, 60));
+  assert.ok(!combina(modelo, 60, 120, 200));
+});
+
+test('acha a ponta da baqueta com erro de poucos pixels', () => {
+  for (const ang of [-90, -60, -30, -120]) {
+    const c = cena({ ang });
+    // direção estimada pela mão errada em 30°: a busca corrige
+    const est = ((ang + 30) * Math.PI) / 180;
+    const r = acharBaqueta(c, c.pegada, { x: Math.cos(est), y: Math.sin(est) }, 40, modelo);
+    assert.ok(r, `não achou em ${ang}°`);
+    assert.ok(Math.hypot(r.ponta.x - c.ponta.x, r.ponta.y - c.ponta.y) < 5, `erro grande em ${ang}°`);
+  }
+});
+
+test('baqueta mais curta na imagem (apontada para a câmera) também é achada', () => {
+  const c = cena({ ang: -80, comprimento: 60 });
+  const r = acharBaqueta(c, c.pegada, { x: 0, y: -1 }, 40, modelo);
+  assert.ok(r && Math.hypot(r.ponta.x - c.ponta.x, r.ponta.y - c.ponta.y) < 5);
+});
+
+test('sem baqueta na imagem: não inventa', () => {
+  const c = cena({ comprimento: 0 });
+  assert.equal(acharBaqueta(c, c.pegada, { x: 0, y: -1 }, 40, modelo), null);
+});
+
+test('daTela desfaz paraTela', () => {
+  const p = { x: 0.31, y: 0.77 };
+  const t = paraTela(p, 640, 480, 844, 390);
+  const v = daTela(t, 640, 480, 844, 390);
+  assert.ok(Math.abs(v.x - p.x) < 1e-9 && Math.abs(v.y - p.y) < 1e-9);
+});

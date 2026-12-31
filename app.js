@@ -1,12 +1,17 @@
 import { FilesetResolver, HandLandmarker } from './vendor/mediapipe/vision_bundle.mjs';
-import { PECAS, paraTela, baqueta, pecaEm, criarDetector } from './deteccao.js';
+import { PECAS, paraTela, daTela, baqueta, pecaEm, criarDetector } from './deteccao.js';
+import { modeloDeCor, acharBaqueta } from './visao.js';
 import { criarSons, criarMetronomo } from './sons.js';
 import { desenharPeca } from './pecas.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('camera'), tela = $('tela'), g = tela.getContext('2d');
 const sons = criarSons(), metronomo = criarMetronomo(sons), detector = criarDetector();
-const CHAVE = 'bv.montagem.v1';
+const CHAVE = 'bv.montagem.v1', CHAVE_COR = 'bv.cor.v1';
+const cam = document.createElement('canvas'), gc = cam.getContext('2d', { willReadFrequently: true });
+const angulos = new Map(); // mão → ângulo da baqueta no quadro anterior
+let modeloCor = null;
+try { modeloCor = JSON.parse(localStorage.getItem(CHAVE_COR) || 'null'); } catch { /* sem calibração */ }
 const batidaDe = new Map(); // peça → { t, forca }
 let ia = null, comprimento = 2.5, batidas = 0, ultimoQuadro = -1, varetas = [], tempoIA = 0;
 let pecas = PECAS.map((p) => ({ ...p })), modo = 'tocar', selecionada = null, arrasto = null, tocando = false;
@@ -56,16 +61,47 @@ function bater(peca, forca) {
   $('contador').textContent = ++batidas;
 }
 
-// Processa as mãos de um quadro (pontos 0..1 da câmera). Usado também pelo teste.
-function processar(maos, rotulos, agora) {
+// Lê o quadro da câmera em tamanho reduzido (rápido) para a visão da baqueta.
+function lerCamera() {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw) return null;
+  const w = 320, h = Math.round((320 * vh) / vw);
+  if (cam.width !== w || cam.height !== h) { cam.width = w; cam.height = h; }
+  gc.drawImage(video, 0, 0, w, h);
+  return { data: gc.getImageData(0, 0, w, h).data, w, h };
+}
+
+// Baqueta de uma mão: vista na imagem (com calibração) ou estimada pela mão.
+function baquetaDa(pontos, id, img) {
   const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
+  const tela = (p) => paraTela(p, vw, vh, W(), H());
+  const estimada = baqueta(pontos.map(tela), comprimento);
+  if (!img || !modeloCor) return { ...estimada, vista: false };
+  const px = (i) => ({ x: pontos[i].x * img.w, y: pontos[i].y * img.h });
+  const pulso = px(0), ind = px(5), med = px(9), pol = px(2);
+  const pegada = { x: (pol.x + ind.x) / 2, y: (pol.y + ind.y) / 2 };
+  const mao = Math.hypot(med.x - pulso.x, med.y - pulso.y);
+  const achada = acharBaqueta(img, pegada, { x: ind.x - pulso.x, y: ind.y - pulso.y }, mao, modeloCor, angulos.get(id));
+  if (!achada) { angulos.delete(id); return { ...estimada, vista: false }; }
+  angulos.set(id, achada.angulo);
+  return {
+    pegada: tela({ x: pegada.x / img.w, y: pegada.y / img.h }),
+    ponta: tela({ x: achada.ponta.x / img.w, y: achada.ponta.y / img.h }),
+    vista: true,
+  };
+}
+
+// Processa as mãos de um quadro (pontos 0..1 da câmera). Usado também pelo teste.
+function processar(maos, rotulos, agora, img = null) {
   varetas = maos.map((pontos, i) => {
-    const v = baqueta(pontos.map((p) => paraTela(p, vw, vh, W(), H())), comprimento);
-    const batida = modo === 'tocar' && detector.atualizar(rotulos[i] || String(i), v.ponta.y / H(), agora / 1000);
+    const id = rotulos[i] || String(i);
+    const v = baquetaDa(pontos, id, img);
+    const batida = modo === 'tocar' && detector.atualizar(id, v.ponta.y / H(), agora / 1000);
     const peca = batida && pecaEm(v.ponta.x, v.ponta.y, W(), H(), pecas);
     if (peca) bater(peca, batida.forca);
     return v;
   });
+  if (maos.length) $('vista').textContent = !modeloCor ? 'Baqueta estimada: calibre' : varetas.every((v) => v.vista) ? 'Baqueta vista' : 'Procurando a baqueta';
 }
 
 function quadro(agora) {
@@ -74,7 +110,7 @@ function quadro(agora) {
     const t0 = performance.now();
     const r = ia.detectForVideo(video, t0);
     tempoIA = tempoIA ? tempoIA * 0.9 + (performance.now() - t0) * 0.1 : performance.now() - t0;
-    processar(r.landmarks, (r.handedness || []).map((h) => h[0]?.categoryName), t0);
+    processar(r.landmarks, (r.handedness || []).map((h) => h[0]?.categoryName), t0, r.landmarks.length && modeloCor ? lerCamera() : null);
   }
   if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(quadro);
   else requestAnimationFrame(quadro);
@@ -101,7 +137,7 @@ function desenhar() {
     madeira.addColorStop(0, '#8a5a2b'); madeira.addColorStop(1, '#e8c28a');
     g.lineWidth = 8; g.strokeStyle = madeira;
     g.beginPath(); g.moveTo(v.pegada.x, v.pegada.y); g.lineTo(v.ponta.x, v.ponta.y); g.stroke();
-    g.beginPath(); g.arc(v.ponta.x, v.ponta.y, 7, 0, Math.PI * 2); g.fillStyle = '#7fffd4'; g.fill();
+    g.beginPath(); g.arc(v.ponta.x, v.ponta.y, 7, 0, Math.PI * 2); g.fillStyle = v.vista ? '#7fffd4' : '#f5c542'; g.fill();
   }
   if (tempoIA) $('ia').textContent = `IA ${Math.round(tempoIA)} ms`;
   requestAnimationFrame(desenhar);
@@ -138,6 +174,27 @@ $('pronto').addEventListener('click', () => alternarMontar(false));
 $('restaurar').addEventListener('click', () => {
   pecas.forEach((p) => Object.assign(p, PECAS.find((q) => q.id === p.id)));
   selecionar(selecionada); salvarMontagem();
+});
+
+// ---- Calibrar: aprende a cor da baqueta pelo círculo no meio da tela ----
+const calibrando = (sim) => { $('calibracao').hidden = !sim; document.body.classList.toggle('calibrando', sim); };
+$('calibrar').addEventListener('click', () => { if (tocando) calibrando(true); });
+$('cancelar-cal').addEventListener('click', () => calibrando(false));
+$('capturar').addEventListener('click', () => {
+  const img = lerCamera();
+  if (!img) return;
+  const c = daTela({ x: W() / 2, y: H() / 2 }, video.videoWidth, video.videoHeight, W(), H());
+  const cx = Math.round(c.x * img.w), cy = Math.round(c.y * img.h), amostra = [];
+  for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) {
+    if (x * x + y * y > 16) continue;
+    const i = ((cy + y) * img.w + (cx + x)) * 4;
+    if (i >= 0 && i < img.data.length) amostra.push([img.data[i], img.data[i + 1], img.data[i + 2]]);
+  }
+  if (amostra.length < 20) return;
+  modeloCor = modeloDeCor(amostra);
+  localStorage.setItem(CHAVE_COR, JSON.stringify(modeloCor));
+  calibrando(false);
+  aviso('Baqueta calibrada. Bata nas peças.');
 });
 
 // ---- Início ----
@@ -202,4 +259,4 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 
 // Gancho de teste automatizado (não afeta o uso normal).
-window.__bateria = { processar, pecas, sons, get batidas() { return batidas; }, get ia() { return !!ia; } };
+window.__bateria = { processar, lerCamera, get modeloCor() { return modeloCor; }, pecas, sons, get batidas() { return batidas; }, get ia() { return !!ia; } };

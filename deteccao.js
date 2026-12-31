@@ -22,6 +22,13 @@ export function paraTela(p, vw, vh, W, H, espelhar = true) {
   return { x: espelhar ? W - x : x, y };
 }
 
+// Inverso de paraTela: ponto da tela → ponto 0..1 do quadro da câmera.
+export function daTela(p, vw, vh, W, H, espelhar = true) {
+  const s = Math.max(W / vw, H / vh);
+  const x = espelhar ? W - p.x : p.x;
+  return { x: (x - (W - vw * s) / 2) / (vw * s), y: (p.y - (H - vh * s) / 2) / (vh * s) };
+}
+
 // Estima a baqueta a partir dos 21 pontos da mão (já em pixels da tela):
 // sai da pegada (entre polegar e indicador) na direção pulso → base do indicador.
 export function baqueta(mao, comprimento = 2.5) {

@@ -1,9 +1,9 @@
 // Service worker: abre sem rede e se atualiza sozinho (padrão do Ritmo).
 // A cada versão publicada, mude VERSAO: o iPhone baixa o app novo sozinho.
-const VERSAO = '2026-12-31.2';
+const VERSAO = '2026-12-31.3';
 const CASCA = 'bv-casca-' + VERSAO;
 const IA = 'bv-ia-mediapipe-1.5.0'; // arquivos grandes da IA: baixados uma vez só
-const ARQUIVOS = ['./', 'index.html', 'style.css', 'app.js', 'deteccao.js', 'sons.js', 'pecas.js', 'manifest.webmanifest', 'icone-180.png', 'icone-192.png'];
+const ARQUIVOS = ['./', 'index.html', 'style.css', 'app.js', 'deteccao.js', 'sons.js', 'pecas.js', 'visao.js', 'manifest.webmanifest', 'icone-180.png', 'icone-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CASCA)
