@@ -12,6 +12,8 @@ const cam = document.createElement('canvas'), gc = cam.getContext('2d', { willRe
 const angulos = new Map(); // mão → ângulo da baqueta no quadro anterior
 let modeloCor = null;
 try { modeloCor = JSON.parse(localStorage.getItem(CHAVE_COR) || 'null'); } catch { /* sem calibração */ }
+if (modeloCor && !Array.isArray(modeloCor)) modeloCor = [modeloCor]; // calibração antiga (uma baqueta)
+let capturas = [];
 const batidaDe = new Map(); // peça → { t, forca }
 let ia = null, comprimento = 2.5, batidas = 0, ultimoQuadro = -1, varetas = [], tempoIA = 0;
 let pecas = PECAS.map((p) => ({ ...p })), modo = 'tocar', selecionada = null, arrasto = null, tocando = false;
@@ -177,7 +179,18 @@ $('restaurar').addEventListener('click', () => {
 });
 
 // ---- Calibrar: aprende a cor da baqueta pelo círculo no meio da tela ----
-const calibrando = (sim) => { $('calibracao').hidden = !sim; document.body.classList.toggle('calibrando', sim); };
+const PASSOS = ['Baqueta 1 de 2: a da mão direita', 'Baqueta 2 de 2: a da mão esquerda'];
+const calibrando = (sim) => {
+  $('calibracao').hidden = !sim; document.body.classList.toggle('calibrando', sim);
+  if (sim) { capturas = []; $('passo-cal').textContent = PASSOS[0]; $('pular-cal').hidden = true; }
+};
+function salvarCalibracao() {
+  modeloCor = capturas;
+  localStorage.setItem(CHAVE_COR, JSON.stringify(modeloCor));
+  calibrando(false);
+  aviso(capturas.length > 1 ? 'As duas baquetas calibradas. Bata nas peças.' : 'Baqueta calibrada (vale para as duas). Bata nas peças.');
+}
+$('pular-cal').addEventListener('click', salvarCalibracao);
 $('calibrar').addEventListener('click', () => { if (tocando) calibrando(true); });
 $('cancelar-cal').addEventListener('click', () => calibrando(false));
 $('capturar').addEventListener('click', () => {
@@ -191,10 +204,10 @@ $('capturar').addEventListener('click', () => {
     if (i >= 0 && i < img.data.length) amostra.push([img.data[i], img.data[i + 1], img.data[i + 2]]);
   }
   if (amostra.length < 20) return;
-  modeloCor = modeloDeCor(amostra);
-  localStorage.setItem(CHAVE_COR, JSON.stringify(modeloCor));
-  calibrando(false);
-  aviso('Baqueta calibrada. Bata nas peças.');
+  capturas.push(modeloDeCor(amostra));
+  if (capturas.length >= 2) return salvarCalibracao();
+  $('passo-cal').textContent = PASSOS[1];
+  $('pular-cal').hidden = false;
 });
 
 // ---- Início ----

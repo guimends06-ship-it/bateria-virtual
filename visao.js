@@ -10,7 +10,9 @@ export function modeloDeCor(pixels) {
   return { media, desvio: [Math.max(desvio[0], 0.012), Math.max(desvio[1], 0.012), Math.max(desvio[2], 14)] };
 }
 
+// m pode ser um modelo ou uma lista (uma por baqueta): combina com qualquer uma.
 export function combina(m, r, g, b, folga = 3) {
+  if (Array.isArray(m)) return m.some((x) => combina(x, r, g, b, folga));
   const s = r + g + b + 1;
   return Math.abs(r / s - m.media[0]) < folga * m.desvio[0] &&
     Math.abs(g / s - m.media[1]) < folga * m.desvio[1] &&

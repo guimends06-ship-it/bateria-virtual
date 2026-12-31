@@ -46,6 +46,24 @@ test('sem baqueta na imagem: não inventa', () => {
   assert.equal(acharBaqueta(c, c.pegada, { x: 0, y: -1 }, 40, modelo), null);
 });
 
+test('duas baquetas de cores diferentes: cada uma é achada com a calibração das duas', () => {
+  const VERDE = [60, 200, 90];
+  const outra = modeloDeCor(Array.from({ length: 40 }, (_, i) => VERDE.map((c) => c + ((i * 5) % 9) - 4)));
+  const c = cena({ ang: -70 });
+  // pinta a segunda baqueta (verde) saindo de outra mão
+  const p2 = { x: 70, y: 200 }, r = (-110 * Math.PI) / 180;
+  for (let d = 0; d <= 100; d++) for (let e = -2; e <= 2; e++) {
+    const x = (p2.x + Math.cos(r) * d - Math.sin(r) * e) | 0, y = (p2.y + Math.sin(r) * d + Math.cos(r) * e) | 0;
+    const i = (y * c.w + x) * 4; c.data[i] = VERDE[0]; c.data[i + 1] = VERDE[1]; c.data[i + 2] = VERDE[2];
+  }
+  const ambos = [modelo, outra];
+  const a = acharBaqueta(c, c.pegada, { x: 0, y: -1 }, 40, ambos);
+  const b = acharBaqueta(c, p2, { x: 0, y: -1 }, 40, ambos);
+  assert.ok(a && Math.hypot(a.ponta.x - c.ponta.x, a.ponta.y - c.ponta.y) < 5);
+  assert.ok(b && Math.hypot(b.ponta.x - (p2.x + Math.cos(r) * 100), b.ponta.y - (p2.y + Math.sin(r) * 100)) < 5);
+  assert.equal(acharBaqueta(c, p2, { x: 0, y: -1 }, 40, modelo), null); // só com a 1ª calibração, a verde não aparece
+});
+
 test('daTela desfaz paraTela', () => {
   const p = { x: 0.31, y: 0.77 };
   const t = paraTela(p, 640, 480, 844, 390);
