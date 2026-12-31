@@ -1,6 +1,6 @@
 import { FilesetResolver, HandLandmarker } from './vendor/mediapipe/vision_bundle.mjs';
 import { PECAS, paraTela, daTela, baqueta, pecaEm, criarDetector } from './deteccao.js';
-import { modeloDeCor, acharBaqueta } from './visao.js';
+import { modeloDeCor, acharBaqueta, contornoDaMao } from './visao.js';
 import { criarSons, criarMetronomo } from './sons.js';
 import { desenharPeca } from './pecas.js';
 
@@ -73,17 +73,18 @@ function lerCamera() {
   return { data: gc.getImageData(0, 0, w, h).data, w, h };
 }
 
-// Baqueta de uma mão: vista na imagem (com calibração) ou estimada pela mão.
+// Baqueta de uma mão: vista na imagem (pelo formato; a calibração só ajuda) ou estimada pela mão.
 function baquetaDa(pontos, id, img) {
   const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
   const tela = (p) => paraTela(p, vw, vh, W(), H());
   const estimada = baqueta(pontos.map(tela), comprimento);
-  if (!img || !modeloCor) return { ...estimada, vista: false };
+  if (!img) return { ...estimada, vista: false };
   const px = (i) => ({ x: pontos[i].x * img.w, y: pontos[i].y * img.h });
   const pulso = px(0), ind = px(5), med = px(9), pol = px(2);
   const pegada = { x: (pol.x + ind.x) / 2, y: (pol.y + ind.y) / 2 };
   const mao = Math.hypot(med.x - pulso.x, med.y - pulso.y);
-  const achada = acharBaqueta(img, pegada, { x: ind.x - pulso.x, y: ind.y - pulso.y }, mao, modeloCor, angulos.get(id));
+  const contorno = contornoDaMao(pontos.map((p) => ({ x: p.x * img.w, y: p.y * img.h })));
+  const achada = acharBaqueta(img, pegada, { x: ind.x - pulso.x, y: ind.y - pulso.y }, mao, modeloCor, angulos.get(id), contorno);
   if (!achada) { angulos.delete(id); return { ...estimada, vista: false }; }
   angulos.set(id, achada.angulo);
   return {
@@ -103,7 +104,7 @@ function processar(maos, rotulos, agora, img = null) {
     if (peca) bater(peca, batida.forca);
     return v;
   });
-  if (maos.length) $('vista').textContent = !modeloCor ? 'Baqueta estimada: calibre' : varetas.every((v) => v.vista) ? 'Baqueta vista' : 'Procurando a baqueta';
+  if (maos.length) $('vista').textContent = varetas.every((v) => v.vista) ? 'Baquetas vistas' : 'Procurando a baqueta';
 }
 
 function quadro(agora) {
@@ -112,7 +113,7 @@ function quadro(agora) {
     const t0 = performance.now();
     const r = ia.detectForVideo(video, t0);
     tempoIA = tempoIA ? tempoIA * 0.9 + (performance.now() - t0) * 0.1 : performance.now() - t0;
-    processar(r.landmarks, (r.handedness || []).map((h) => h[0]?.categoryName), t0, r.landmarks.length && modeloCor ? lerCamera() : null);
+    processar(r.landmarks, (r.handedness || []).map((h) => h[0]?.categoryName), t0, r.landmarks.length ? lerCamera() : null);
   }
   if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(quadro);
   else requestAnimationFrame(quadro);

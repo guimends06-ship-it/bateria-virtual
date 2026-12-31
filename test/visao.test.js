@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { modeloDeCor, combina, acharBaqueta } from '../visao.js';
+import { modeloDeCor, combina, acharBaqueta, contornoDaMao } from '../visao.js';
 import { paraTela, daTela } from '../deteccao.js';
 
 const MADEIRA = [222, 184, 135];
@@ -61,7 +61,26 @@ test('duas baquetas de cores diferentes: cada uma é achada com a calibração d
   const b = acharBaqueta(c, p2, { x: 0, y: -1 }, 40, ambos);
   assert.ok(a && Math.hypot(a.ponta.x - c.ponta.x, a.ponta.y - c.ponta.y) < 5);
   assert.ok(b && Math.hypot(b.ponta.x - (p2.x + Math.cos(r) * 100), b.ponta.y - (p2.y + Math.sin(r) * 100)) < 5);
-  assert.equal(acharBaqueta(c, p2, { x: 0, y: -1 }, 40, modelo), null); // só com a 1ª calibração, a verde não aparece
+});
+
+test('baqueta da cor da pele, com mão e braço da mesma cor: acha a baqueta, não a mão', () => {
+  const PELE = [214, 172, 140];
+  const w = 320, h = 240, data = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) { const v = 150 + ((i * 2654435761) >>> 28); data[i * 4] = v; data[i * 4 + 1] = v; data[i * 4 + 2] = v + 5; data[i * 4 + 3] = 255; }
+  const pinta = (x, y) => { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= w || y >= h) return; const i = (y * w + x) * 4; data[i] = PELE[0]; data[i + 1] = PELE[1]; data[i + 2] = PELE[2]; };
+  // mão (círculo) e braço largo descendo
+  const mao = { x: 160, y: 170 };
+  for (let y = -22; y <= 22; y++) for (let x = -22; x <= 22; x++) if (x * x + y * y < 484) pinta(mao.x + x, mao.y + y);
+  for (let y = 170; y < 240; y++) for (let x = 140; x < 180; x++) pinta(x, y);
+  // baqueta da mesma cor saindo para cima e para a direita
+  const r = (-50 * Math.PI) / 180, comp = 110, p0 = { x: mao.x + Math.cos(r) * 18, y: mao.y + Math.sin(r) * 18 };
+  for (let d = 0; d <= comp; d++) for (let e = -2; e <= 2; e++) pinta(p0.x + Math.cos(r) * d - Math.sin(r) * e, p0.y + Math.sin(r) * d + Math.cos(r) * e);
+  const ponta = { x: p0.x + Math.cos(r) * comp, y: p0.y + Math.sin(r) * comp };
+  // pontos da "mão" para o contorno: um anel em volta do círculo
+  const pontos = Array.from({ length: 21 }, (_, i) => ({ x: mao.x + Math.cos(i) * 20, y: mao.y + Math.sin(i) * 20 }));
+  const achada = acharBaqueta({ data, w, h }, mao, { x: 0, y: -1 }, 40, null, null, contornoDaMao(pontos));
+  assert.ok(achada, 'não achou');
+  assert.ok(Math.hypot(achada.ponta.x - ponta.x, achada.ponta.y - ponta.y) < 6, JSON.stringify(achada.ponta));
 });
 
 test('daTela desfaz paraTela', () => {
