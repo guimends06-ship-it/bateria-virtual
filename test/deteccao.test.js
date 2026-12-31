@@ -1,0 +1,83 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { PECAS, paraTela, baqueta, pecaEm, criarDetector } from '../deteccao.js';
+
+// Simula a ponta descendo a `v` alturas/s por `n` quadros e depois parando.
+function golpe(det, id, v, t0 = 0, n = 6, fps = 30) {
+  let y = 0.3, t = t0, r = null, hits = [];
+  det.atualizar(id, y, t);
+  for (let i = 0; i < n; i++) { t += 1 / fps; y += v / fps; if ((r = det.atualizar(id, y, t))) hits.push(r); }
+  for (let i = 0; i < 3; i++) { t += 1 / fps; if ((r = det.atualizar(id, y, t))) hits.push(r); }
+  return { hits, t };
+}
+
+test('golpe rápido que para vira uma batida', () => {
+  const { hits } = golpe(criarDetector(), 'Right', 3);
+  assert.equal(hits.length, 1);
+  assert.ok(hits[0].forca >= 0.3 && hits[0].forca <= 1);
+});
+
+test('movimento lento não bate', () => {
+  assert.equal(golpe(criarDetector(), 'Right', 0.5).hits.length, 0);
+});
+
+test('subir rápido não bate', () => {
+  assert.equal(golpe(criarDetector(), 'Right', -4).hits.length, 0);
+});
+
+test('golpe mais forte sai mais alto', () => {
+  const fraco = golpe(criarDetector(), 'a', 2).hits[0].forca;
+  const forte = golpe(criarDetector(), 'a', 5.5).hits[0].forca;
+  assert.ok(forte > fraco);
+});
+
+test('duas mãos são independentes e golpes seguidos contam', () => {
+  const det = criarDetector();
+  const a = golpe(det, 'Left', 3);
+  const b = golpe(det, 'Right', 3);
+  const c = golpe(det, 'Left', 3, a.t + 0.05);
+  assert.equal(a.hits.length + b.hits.length + c.hits.length, 3);
+});
+
+test('mão some por um tempo: recomeça sem batida falsa', () => {
+  const det = criarDetector();
+  det.atualizar('x', 0.2, 0);
+  assert.equal(det.atualizar('x', 0.9, 1), null); // salto após perder a mão
+});
+
+test('pecaEm acha a peça certa e ignora o vazio', () => {
+  for (const p of PECAS) assert.equal(pecaEm(p.x, p.y).id, p.id);
+  assert.equal(pecaEm(0.5, 0.05), null);
+});
+
+test('peças não se sobrepõem no centro umas das outras', () => {
+  for (const a of PECAS) for (const b of PECAS) {
+    if (a === b) continue;
+    assert.ok(((a.x - b.x) / b.rx) ** 2 + ((a.y - b.y) / b.ry) ** 2 > 1, `${a.id} dentro de ${b.id}`);
+  }
+});
+
+test('paraTela espelha e respeita o corte do vídeo', () => {
+  // 640x480 numa tela 844x390 (cover): escala 844/640, corta em cima e embaixo.
+  const c = paraTela({ x: 0.5, y: 0.5 }, 640, 480, 844, 390);
+  assert.ok(Math.abs(c.x - 422) < 1e-9 && Math.abs(c.y - 195) < 1e-9);
+  const e = paraTela({ x: 0, y: 0.5 }, 640, 480, 844, 390);
+  assert.ok(Math.abs(e.x - 844) < 1e-9); // esquerda da câmera vira direita na tela
+  assert.equal(paraTela({ x: 0, y: 0.5 }, 640, 480, 844, 390, false).x, 0);
+});
+
+test('baqueta sai da mão na direção dos dedos e cresce com o comprimento', () => {
+  const mao = Array.from({ length: 21 }, () => ({ x: 100, y: 100 }));
+  mao[0] = { x: 100, y: 200 }; mao[5] = { x: 100, y: 150 }; mao[9] = { x: 110, y: 150 }; mao[2] = { x: 90, y: 160 };
+  const curta = baqueta(mao, 1), longa = baqueta(mao, 3);
+  assert.ok(curta.ponta.y < curta.pegada.y); // aponta para onde os dedos apontam
+  assert.ok(longa.ponta.y < curta.ponta.y);
+});
+
+test('a batida sai já no primeiro quadro em que a ponta para (pouco atraso)', () => {
+  const det = criarDetector();
+  let y = 0.3, t = 0;
+  det.atualizar('r', y, t);
+  for (let i = 0; i < 5; i++) { t += 1 / 30; y += 4 / 30; assert.equal(det.atualizar('r', y, t), null); }
+  assert.ok(det.atualizar('r', y, t + 1 / 30));
+});

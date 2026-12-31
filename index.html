@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#05070c">
+<title>Bateria Virtual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<video id="camera" playsinline muted autoplay></video>
+<canvas id="tela"></canvas>
+
+<header>
+  <span class="deite">Deite o iPhone para ver melhor. </span><span id="estado">Toque em Começar.</span>
+  <span class="batidas">Batidas: <b id="contador">0</b></span>
+</header>
+
+<footer>
+  <label>Sensibilidade <input id="sensibilidade" type="range" min="2" max="22" value="13"></label>
+  <label>Baqueta <input id="tamanho" type="range" min="0" max="45" value="25"></label>
+  <span class="metro">
+    <button id="metronomo">Metrônomo</button>
+    <button id="menos" aria-label="Diminuir BPM">−</button><b id="bpm">90</b><button id="mais" aria-label="Aumentar BPM">+</button>
+  </span>
+</footer>
+
+<section id="inicio">
+  <h1>Bateria Virtual</h1>
+  <ol>
+    <li>Deite o iPhone de lado e apoie de frente para você, a uns 1,5 m.</li>
+    <li>Segure as baquetas (ou lápis) com as mãos à vista da câmera.</li>
+    <li>Desça a ponta rápido sobre uma peça: ela toca. Mais força, mais volume.</li>
+    <li>Bumbo: toque na tela ou use um pedal/teclado Bluetooth.</li>
+  </ol>
+  <button id="comecar">Começar</button>
+  <p class="nota">A câmera e a IA rodam só no seu iPhone. Nada é enviado.</p>
+</section>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
